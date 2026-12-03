@@ -432,7 +432,7 @@ public final class Shell {
         }
     }
 
-    /** 1 to 65535, or 0 if {@code word} isn't a port number. */
+    /** The count if word is a positive number, or 0. */
     private static int positiveCount(String word) {
         try {
             int count = Integer.parseInt(word);
@@ -442,6 +442,7 @@ public final class Shell {
         }
     }
 
+    /** 1 to 65535, or 0 if {@code word} isn't a port number. */
     private static int port(String word) {
         try {
             int port = Integer.parseInt(word);
