@@ -16,7 +16,8 @@ OVMF ?= $(firstword $(wildcard \
 export OVMF
 
 ifeq ($(OS),Windows_NT)
-SHELL := $(if $(BASH),$(BASH),sh)
+# Make runs a line with no shell syntax in it itself, and Windows can't start a script that way.
+SCRIPT := bash
 DUKEC_TARGET := compiler/build/install/dukec/bin/dukec.bat
 DUKEC := compiler\build\install\dukec\bin\dukec.bat
 PATH_SEPARATOR := ;
@@ -44,12 +45,12 @@ all: $(BUILD)/esp/boot/kernel.elf
 compiler: $(DUKEC_TARGET)
 
 $(DUKEC_TARGET): $(COMPILER_SRCS)
-	./gradlew -q :compiler:installDist
+	$(SCRIPT) ./gradlew -q :compiler:installDist
 	touch $@
 
 $(BUILD)/jsgen.stamp: $(JS_SRCS) $(DUKEC_TARGET)
 	rm -rf $(BUILD)/jsgen
-	$(JSC) --java $(BUILD)/jsgen $(JS_SRCS)
+	$(SCRIPT) $(JSC) --java $(BUILD)/jsgen $(JS_SRCS)
 	touch $@
 
 $(BUILD)/kclasses.stamp: $(KERNEL_SRCS) $(BUILD)/jsgen.stamp
@@ -68,7 +69,7 @@ $(BUILD)/limine/BOOTX64.EFI:
 	git -C $(BUILD)/limine checkout -q FETCH_HEAD
 
 $(BUILD)/esp/boot/kernel.elf: $(BUILD)/kernel.elf $(BUILD)/limine/BOOTX64.EFI boot/limine.conf
-	tools/make-esp.sh $(BUILD)/esp $(BUILD)/limine/BOOTX64.EFI boot/limine.conf $(BUILD)/kernel.elf
+	$(SCRIPT) tools/make-esp.sh $(BUILD)/esp $(BUILD)/limine/BOOTX64.EFI boot/limine.conf $(BUILD)/kernel.elf
 
 # The sample disk shell-test uses, so run and httpd have files, and /bin/busybox once
 # busybox-test has built it. Building it here would make run need Docker.
@@ -78,48 +79,48 @@ $(BUILD)/sample.img: tools/FatImage.java $(BUSYBOX)
 	java tools/FatImage.java $@ $(if $(BUSYBOX),bin/busybox=$(BUSYBOX))
 
 run: all $(BUILD)/sample.img
-	tools/qemu.sh $(BUILD)/esp -serial mon:stdio \
+	$(SCRIPT) tools/qemu.sh $(BUILD)/esp -serial mon:stdio \
 		-drive if=none,id=disk,format=raw,snapshot=on,file=$(BUILD)/sample.img -device virtio-blk-pci,drive=disk \
 		-netdev user,id=net0,hostfwd=tcp:127.0.0.1:$(HTTP_PORT)-:80 -device virtio-net-pci,netdev=net0
 
 # Waits at reset for a debugger on :1234 (tools/debug.gdb or tools/debug.lldb).
 debug: all
-	tools/qemu.sh $(BUILD)/esp -serial mon:stdio -s -S
+	$(SCRIPT) tools/qemu.sh $(BUILD)/esp -serial mon:stdio -s -S
 
 test: unit-test js-test boot-test conformance panic-tests ktest shell-test user-test c-test busybox-test
 
 unit-test:
-	./gradlew -q :compiler:test
+	$(SCRIPT) ./gradlew -q :compiler:test
 
 boot-test: all
-	tools/boot-test.sh $(BUILD)/esp $(BUILD)/serial.log DUKE-BOOT-OK
+	$(SCRIPT) tools/boot-test.sh $(BUILD)/esp $(BUILD)/serial.log DUKE-BOOT-OK
 
-conformance: $(DUKEC) $(BUILD)/limine/BOOTX64.EFI
+conformance: $(DUKEC_TARGET) $(BUILD)/limine/BOOTX64.EFI
 	java tools/Conformance.java
 
 # The suite again with a collection every GC_STRESS allocations: missing stack-map slots show up
 # as wrong results or a GC panic.
 GC_STRESS ?= 1
-conformance-gc: $(DUKEC) $(BUILD)/limine/BOOTX64.EFI
+conformance-gc: $(DUKEC_TARGET) $(BUILD)/limine/BOOTX64.EFI
 	java tools/Conformance.java --gc-stress $(GC_STRESS)
 
-panic-tests: $(DUKEC) $(BUILD)/limine/BOOTX64.EFI
+panic-tests: $(DUKEC_TARGET) $(BUILD)/limine/BOOTX64.EFI
 	java tools/PanicTests.java
 
-ktest: $(DUKEC) $(BUILD)/limine/BOOTX64.EFI
+ktest: $(DUKEC_TARGET) $(BUILD)/limine/BOOTX64.EFI
 	java tools/KernelTests.java
 
 shell-test: all
-	java tools/ShellTest.java $(SHELL_TEST_ARGS)
+	java tools/ShellTest.java
 
 # jsc programs against node, on Linux, the Java back end and Duke. Needs node, and the x86 back end
 # needs Docker unless this is x86-64 Linux; JS_BACKENDS=java,duke skips it.
-js-test: $(DUKEC) all
+js-test: $(DUKEC_TARGET) all
 	java tools/JsTests.java
 
 # Java programs built with dukec --user, against HotSpot, on Linux and Duke. The Linux run needs
 # Docker unless this is x86-64 Linux; USER_BACKENDS=duke skips it.
-user-test: $(DUKEC) all
+user-test: $(DUKEC_TARGET) all
 	java tools/UserJavaTests.java
 
 # C programs built static against musl, Linux vs Duke. Needs musl-gcc on x86-64 Linux, or Docker.
@@ -135,4 +136,4 @@ disasm: $(BUILD)/kernel.elf
 
 clean:
 	rm -rf $(BUILD)
-	./gradlew -q clean
+	$(SCRIPT) ./gradlew -q clean
