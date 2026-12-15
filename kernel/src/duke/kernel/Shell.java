@@ -190,7 +190,7 @@ public final class Shell {
         }
         switch (words.get(0)) {
             case "help" -> {
-                Console.println("commands: help, uptime, mem, regions, gc, cpus, threads, pci, ls [path], cat <path>, hexdump <path>, run <path> [args] [| <path> [args]], ping [-c <count>] <address>, nc <address> <port> [text], httpd [port], echo <text>, clear, panic");
+                Console.println("commands: help, uptime, mem, regions, gc, cpus, threads, pci, ls [path], cat <path>, touch <path>, hexdump <path>, run <path> [args] [| <path> [args]], ping [-c <count>] <address>, nc <address> <port> [text], httpd [port], echo <text>, clear, panic");
                 if (!Commands.names().isEmpty()) {
                     StringBuilder more = new StringBuilder("also:");
                     for (int i = 0; i < Commands.names().size(); i++) {
@@ -226,6 +226,13 @@ public final class Shell {
                     Console.println("usage: cat <path>");
                 } else {
                     cat(words.get(1));
+                }
+            }
+            case "touch" -> {
+                if (words.size() < 2) {
+                    Console.println("usage: touch <path>");
+                } else {
+                    touch(words.get(1));
                 }
             }
             case "hexdump" -> {
@@ -437,6 +444,28 @@ public final class Shell {
         Console.print(text.toString());
         if (contents.length > 0 && contents[contents.length - 1] != '\n') {
             Console.println("");
+        }
+    }
+
+    private static void touch(String path) {
+        Fat fs = Fat.mounted();
+        if (fs == null) {
+            Console.println("touch: no filesystem mounted");
+            return;
+        }
+        synchronized (fs) {
+            try {
+                Fat.Entry entry = fs.lookup(path);
+                if (entry.directory) {
+                    Console.println("touch: " + path + " is a directory");
+                }
+            } catch (IllegalArgumentException e) {
+                try {
+                    fs.write(path, new byte[0]);
+                } catch (IllegalArgumentException writeError) {
+                    Console.println("touch: " + writeError.getMessage());
+                }
+            }
         }
     }
 
